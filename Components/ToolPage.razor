@@ -48,13 +48,16 @@
             <pre class="example">@seo.Example</pre>
         }
 
-        <h2>Frequently asked questions</h2>
-        @foreach (var faq in seo.Faqs)
+        @if (seo.Faqs.Length > 0)
         {
-            <details>
-                <summary>@faq.Question</summary>
-                <p>@faq.Answer</p>
-            </details>
+            <h2>Frequently asked questions</h2>
+            @foreach (var faq in seo.Faqs)
+            {
+                <details>
+                    <summary>@faq.Question</summary>
+                    <p>@faq.Answer</p>
+                </details>
+            }
         }
     </article>
 }
@@ -176,7 +179,7 @@ else if (tool is not null)
                     },
                 });
             }
-            if (seo is not null)
+            if (seo is not null && seo.Faqs.Length > 0)
             {
                 items.Add(new Dictionary<string, object>
                 {

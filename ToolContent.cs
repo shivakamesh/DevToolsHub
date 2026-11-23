@@ -7,14 +7,9 @@ public record ToolSeo(string Keyword, string About, string[] Steps, string? Exam
 /// <summary>Search-friendly long-form content shown under each tool.</summary>
 public static class ToolContent
 {
-    private static readonly Faq Privacy = new("Is my data safe?",
-        "Yes. The tool runs entirely in your browser using WebAssembly. Nothing you type or upload is sent to a server, logged or stored.");
-
-    private static readonly Faq Free = new("Is it free?",
-        "Yes, completely free with no sign-up, no limits and no watermarks. It also works offline once the page has loaded.");
-
+    // Only tool-specific FAQs: identical Q&A on every page is duplicate content and weakens indexing.
     private static ToolSeo S(string keyword, string about, string[] steps, string? example, params Faq[] faqs) =>
-        new(keyword, about, steps, example, [.. faqs, Privacy, Free]);
+        new(keyword, about, steps, example, faqs);
 
     private static readonly Dictionary<string, ToolSeo> Content = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -692,7 +687,6 @@ public static class ToolContent
                 new Faq("What is the difference between IPv4 and IPv6?", "IPv4 addresses look like 203.0.113.42 and are running out; IPv6 addresses like 2001:db8::1 are much longer. Many networks use both."),
                 new Faq("Why is the location wrong?", "IP geolocation is approximate and often shows your ISP's location rather than yours. VPNs and mobile networks make it less accurate."),
                 new Faq("Is my IP stored?", "No. Your browser asks ipify.org and ipapi.co directly; this site does not log or store anything."),
-                Free,
             ]),
 
         ["dns-lookup"] = new("DNS lookup tool",
@@ -703,7 +697,6 @@ public static class ToolContent
                 new Faq("How do I check SPF or DKIM?", "Look up TXT records. SPF is on the domain itself; DKIM is on selector._domainkey.example.com."),
                 new Faq("Why don't I see my new records?", "DNS changes can take up to the record's TTL to propagate. The TTL column shows how long resolvers may cache each record."),
                 new Faq("Is my query private?", "Queries are sent from your browser to Google Public DNS over HTTPS. This site does not log them."),
-                Free,
             ]),
 
         ["domain-availability-checker"] = new("Domain name availability checker",
@@ -714,7 +707,6 @@ public static class ToolContent
                 new Faq("How accurate is the result?", "Available means the registry has no record of the domain. Premium, reserved or recently expired domains may still be unavailable, so confirm with a registrar."),
                 new Faq("What does Likely available mean?", "The domain has no DNS records but the registry's RDAP service could not be queried for that TLD."),
                 new Faq("Are my searches private?", "Lookups go from your browser directly to Google Public DNS and rdap.org. This site does not log them or front-run your searches."),
-                Free,
             ]),
 
         ["color-palette-generator"] = S("color palette generator",
@@ -875,7 +867,7 @@ public static class ToolContent
                 new Faq("Why is my IP different from ipconfig or ifconfig?", "Those commands show your private LAN address. Your router translates it to a single public IP that this page displays."),
                 new Faq("Why does the location look wrong?", "IP geolocation is approximate and based on where your ISP registered the address block, so it may show a nearby city."),
                 new Faq("Is my IP address stored?", "Your browser makes a request to a public IP lookup service to detect the address. It is displayed only to you and is not logged by this site."),
-                Free,
+
             ]),
 
         ["dns-lookup"] = new("DNS lookup tool",
@@ -886,7 +878,6 @@ public static class ToolContent
                 new Faq("How long does DNS propagation take?", "Until the old record's TTL expires at each resolver, typically a few minutes to 48 hours. Lower the TTL before making changes."),
                 new Faq("What is the difference between A and CNAME records?", "An A record points directly to an IPv4 address; a CNAME aliases one name to another name, which is then resolved."),
                 new Faq("Is my query private?", "Lookups are sent to a public DNS-over-HTTPS resolver such as Cloudflare or Google. The domain you query is visible to that resolver but is not logged by this site."),
-                Free,
             ]),
 
         ["domain-availability-checker"] = new("domain name availability checker",
@@ -897,7 +888,6 @@ public static class ToolContent
                 new Faq("Why does a domain show as available but the registrar says it is taken?", "Some registered domains have no DNS records, and RDAP data can lag. Always confirm at the registrar before deciding."),
                 new Faq("Which TLD should I choose?", ".com is the most recognised; .dev, .io and .app are popular for developer products. Pick one that is short and easy to say."),
                 new Faq("Is my search stored?", "Queries are sent to public DNS and RDAP services to check availability. Nothing is stored by this site."),
-                Free,
             ]),
 
         ["uptime-monitor"] = new("website uptime and SSL checker",
@@ -908,7 +898,6 @@ public static class ToolContent
                 new Faq("How often should I check uptime?", "For production sites, use an automated monitor that checks every minute. This tool is ideal for one-off diagnostics and verifying a fix."),
                 new Faq("Why does one region fail while others pass?", "A CDN edge, DNS resolver or firewall rule may be misbehaving in that region, or a geo-block may be in place."),
                 new Faq("Is the URL I enter private?", "The check is performed by a public checking service, so the URL is sent to it. Nothing is stored by this site."),
-                Free,
             ]),
 
         ["scratchpad"] = S("online scratchpad and developer notepad",
@@ -936,7 +925,6 @@ public static class ToolContent
                 new Faq("Can I call localhost?", "Yes, as long as your local server sends CORS headers for https://www.itsalldevtools.com or uses a wildcard origin during development."),
                 new Faq("Are my tokens stored?", "Request history, including headers, is saved only in this browser's localStorage so you can replay requests. Clear history to remove it. Nothing is sent to this site's servers."),
                 new Faq("Is my data safe?", "The request goes directly from your browser to the URL you enter and nowhere else. This site has no backend and does not see, log or store your requests or responses."),
-                Free,
             ]),
     };
 
