@@ -1,7 +1,9 @@
+import http.client
 import json
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -138,6 +140,107 @@ class ProviderTests(unittest.TestCase):
 			)
 			self.assertEqual(out.returncode, 0, out.stderr)
 			self.assertIn("echo: hello there", out.stdout)
+
+
+class ServeTests(unittest.TestCase):
+	"""python agent.py --serve: web chat page + JSON API (used by the Docker export)."""
+
+	@classmethod
+	def setUpClass(cls):
+		cls.fake = FakeProvider()
+		cls.tmp = tempfile.TemporaryDirectory()
+		cfg = make_cfg("ollama", cls.fake.url)
+		cfg.update({"name": "Tester </script><b>", "greeting": "Hi & welcome", "starters": ["Start here"]})
+		cls.server = runtime.make_server(cfg, "127.0.0.1", 0, workspace=cls.tmp.name, allowed_hosts=[], quiet=True)
+		cls.port = cls.server.server_address[1]
+		threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+
+	@classmethod
+	def tearDownClass(cls):
+		cls.server.shutdown()
+		cls.server.server_close()
+		cls.fake.close()
+		cls.tmp.cleanup()
+
+	def request(self, method, path, body=None, headers=None):
+		conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
+		hdrs = {"Host": f"localhost:{self.port}"}
+		if isinstance(body, (dict, list)):
+			body = json.dumps(body)
+			hdrs["Content-Type"] = "application/json"
+		hdrs.update(headers or {})
+		conn.request(method, path, body=body, headers=hdrs)
+		resp = conn.getresponse()
+		raw = resp.read()
+		conn.close()
+		return resp, raw
+
+	def test_page_escapes_agent_data(self):
+		resp, raw = self.request("GET", "/")
+		page = raw.decode("utf-8")
+		self.assertEqual(resp.status, 200)
+		self.assertEqual(resp.getheader("X-Content-Type-Options"), "nosniff")
+		self.assertIn("frame-ancestors 'none'", resp.getheader("Content-Security-Policy"))
+		self.assertIn("<title>Tester &lt;/script&gt;&lt;b&gt;</title>", page)
+		self.assertNotIn("Tester </script>", page)
+		self.assertIn("\\u003c/script\\u003e", page)
+		self.assertIn("Hi \\u0026 welcome", page)
+
+	def test_health(self):
+		resp, raw = self.request("GET", "/api/health")
+		self.assertEqual(resp.status, 200)
+		self.assertEqual(json.loads(raw)["status"], "ok")
+
+	def test_chat_with_history_and_tools(self):
+		history = [{"role": "user", "content": "earlier"}, {"role": "assistant", "content": "ok"}]
+		resp, raw = self.request("POST", "/api/chat", {"message": "please calculate", "history": history},
+			{"Origin": f"http://localhost:{self.port}"})
+		data = json.loads(raw)
+		self.assertEqual(resp.status, 200, data)
+		self.assertEqual(data["reply"], "The tool said: 6*7 = 42")
+		self.assertEqual(data["tool_events"][0]["tool"], "calculator")
+		sent = [m["content"] for m in self.fake.requests[-1]["body"]["messages"]]
+		self.assertIn("earlier", sent)
+
+	def test_rejects_bad_requests(self):
+		cases = [
+			({"message": "hi"}, {"Origin": "http://evil.example"}, 403),
+			({"message": "hi"}, {"Host": f"evil.example:{self.port}"}, 403),  # DNS rebinding
+			("message=hi", {"Content-Type": "application/x-www-form-urlencoded"}, 415),
+			({"message": ""}, {}, 400),
+			({"message": "hi", "history": [{"role": "system", "content": "x"}]}, {}, 400),
+			({"message": "x" * (runtime.MAX_MESSAGE_CHARS + 1)}, {}, 400),
+			(["not", "an", "object"], {}, 400),
+		]
+		for body, headers, status in cases:
+			with self.subTest(status=status, headers=headers):
+				resp, _ = self.request("POST", "/api/chat", body, headers)
+				self.assertEqual(resp.status, status)
+		resp, _ = self.request("GET", "/", headers={"Host": "attacker.test"})
+		self.assertEqual(resp.status, 403)
+
+	def test_model_errors_return_502(self):
+		cfg = make_cfg("ollama", "http://127.0.0.1:1")
+		server = runtime.make_server(cfg, "127.0.0.1", 0, quiet=True)
+		threading.Thread(target=server.serve_forever, daemon=True).start()
+		try:
+			conn = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=30)
+			conn.request("POST", "/api/chat", body=json.dumps({"message": "hi"}), headers={"Content-Type": "application/json"})
+			resp = conn.getresponse()
+			self.assertEqual(resp.status, 502)
+			self.assertIn("Cannot reach model provider", json.loads(resp.read())["error"])
+			conn.close()
+		finally:
+			server.shutdown()
+			server.server_close()
+
+	def test_env_overrides(self):
+		cfg = runtime.apply_env_overrides({"model": {"provider": "ollama", "model": "a", "base_url": ""}},
+			{"AGENT_BASE_URL": " http://host.docker.internal:11434 ", "AGENT_MODEL": "b"})
+		self.assertEqual(cfg["model"], {"provider": "ollama", "model": "b", "base_url": "http://host.docker.internal:11434"})
+		self.assertEqual(runtime.apply_env_overrides({"model": {"model": "a"}}, {})["model"]["model"], "a")
+		self.assertEqual(runtime._host_name("[::1]:8080"), "::1")
+		self.assertEqual(runtime._host_name("LocalHost:8080"), "localhost")
 
 
 if __name__ == "__main__":

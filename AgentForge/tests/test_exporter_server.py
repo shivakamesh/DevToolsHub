@@ -62,6 +62,41 @@ class ExporterTests(unittest.TestCase):
 		files = exporter.build_files({"name": "A", "exports": {"python": False, "html": True, "ollama": False, "copilot": False}})
 		self.assertEqual(set(files), {"agent.json", "README.md", "chat.html"})
 
+	def test_docker_export(self):
+		only_docker = {"python": False, "html": False, "ollama": False, "copilot": False, "docker": True}
+		files = exporter.build_files({"name": "Box Bot", "model": {"provider": "ollama", "model": "llama3.2"}, "exports": only_docker})
+		self.assertEqual(set(files), {
+			"agent.json", "README.md", "agent.py", "workspace/README.txt", "Dockerfile", "docker-compose.yml", ".dockerignore",
+		})
+		self.assertIn('CMD ["python", "agent.py", "--serve", "--host", "0.0.0.0", "--port", "8080"]', files["Dockerfile"])
+		self.assertIn("USER agent", files["Dockerfile"])
+		compose = files["docker-compose.yml"]
+		self.assertIn("image: box-bot:latest", compose)
+		self.assertIn('AGENT_BASE_URL: "http://host.docker.internal:11434"', compose)
+		self.assertIn('"127.0.0.1:8080:8080"', compose)
+		self.assertIn("Option E - Docker", files["README.md"])
+		self.assertIn("--serve", files["agent.py"])
+
+		cloud = exporter.build_files({
+			"name": "Cloud", "model": {"provider": "openai", "model": "gpt-4o-mini", "api_key_env": "OPENAI_API_KEY", "api_key": "sk-secret"},
+			"exports": only_docker,
+		})
+		compose = cloud["docker-compose.yml"]
+		self.assertIn("OPENAI_API_KEY: ${OPENAI_API_KEY:-}", compose)
+		self.assertNotIn("AGENT_BASE_URL", compose)
+		self.assertFalse(any("sk-secret" in text for text in cloud.values()))
+
+		custom = exporter.build_files({
+			"name": "Custom", "exports": only_docker,
+			"model": {"provider": "openai_compatible", "model": "m", "base_url": "http://127.0.0.1:5000/v1", "api_key_env": "bad name\nx: y"},
+		})["docker-compose.yml"]
+		self.assertIn('AGENT_BASE_URL: "http://host.docker.internal:5000/v1"', custom)
+		self.assertIn("AGENT_API_KEY: ${AGENT_API_KEY:-}", custom)
+		self.assertNotIn("x: y", custom)
+
+		# Docker is opt-in and the terminal app keeps its scripts
+		self.assertNotIn("Dockerfile", exporter.build_files({"name": "Default"}))
+
 	def test_zip(self):
 		name, blob = exporter.build_zip({"name": "Zip Agent"})
 		self.assertEqual(name, "zip-agent.zip")

@@ -8,6 +8,12 @@ Usage:
 	python agent.py                      # interactive chat
 	python agent.py --once "Hello"       # single question, prints the answer
 	python agent.py --config other.json  # use a different agent file
+	python agent.py --serve --port 8080  # web chat + JSON API (used by the Docker export)
+
+Environment overrides (handy in containers):
+	AGENT_BASE_URL, AGENT_MODEL  - use another model server / model without editing agent.json
+	AGENT_API_KEY                - API key when no provider-specific variable is set
+	AGENT_ALLOWED_HOSTS          - extra host names allowed to open the --serve web app (comma separated)
 """
 from __future__ import annotations
 
@@ -20,10 +26,12 @@ import json
 import operator
 import os
 import re
+import signal
 import sys
 import urllib.error
 import urllib.parse
 import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 RUNTIME_VERSION = "1.0"
@@ -440,6 +448,8 @@ def _resolve_api_key(cfg, cli_key):
 	env_name = model.get("api_key_env")
 	if env_name and os.environ.get(env_name):
 		return os.environ[env_name]
+	if os.environ.get("AGENT_API_KEY"):
+		return os.environ["AGENT_API_KEY"]
 	if model.get("provider") in KEY_REQUIRED and sys.stdin.isatty():
 		hint = f" (tip: set the {env_name} environment variable to skip this)" if env_name else ""
 		return getpass.getpass(f"API key for {model.get('provider')}{hint}: ").strip() or None
@@ -458,6 +468,239 @@ def _save_transcript(cfg, history, folder: Path):
 	return path
 
 
+def apply_env_overrides(cfg: dict, env=None) -> dict:
+	"""Let containers point the agent at another model server without editing agent.json."""
+	env = os.environ if env is None else env
+	model = cfg.get("model") or {}
+	cfg["model"] = model
+	for var, key in (("AGENT_BASE_URL", "base_url"), ("AGENT_MODEL", "model")):
+		value = (env.get(var) or "").strip()
+		if value:
+			model[key] = value
+	return cfg
+
+
+# --------------------------------------------------------------------------------------
+# Web server (python agent.py --serve) - used by the Docker export
+# --------------------------------------------------------------------------------------
+MAX_BODY_BYTES = 1_000_000
+MAX_MESSAGE_CHARS = 20000
+MAX_HISTORY_MESSAGES = 200
+
+SERVE_PAGE = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__AGENT_TITLE__</title>
+<style>
+:root{--accent:__THEME__}*{box-sizing:border-box}
+body{margin:0;font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0e1120;color:#e8eaf6;display:flex;flex-direction:column;height:100vh}
+header{display:flex;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid #262b45;background:#151a30}
+header .av{font-size:26px}header b{font-size:17px}header small{display:block;color:#9aa0c3}
+header button{margin-left:auto}
+#chat{flex:1;overflow-y:auto;padding:18px;display:flex;flex-direction:column;gap:10px}
+.msg{max-width:80%;padding:10px 14px;border-radius:14px;white-space:pre-wrap;word-wrap:break-word}
+.user{align-self:flex-end;background:var(--accent);color:#fff}.bot{align-self:flex-start;background:#1d2340}
+.tool{align-self:flex-start;font-size:12px;color:#9aa0c3}.err{align-self:flex-start;background:#4a1d26}
+#starters{display:flex;flex-wrap:wrap;gap:8px;padding:0 18px 8px}
+button{font:inherit;cursor:pointer;border:1px solid #39406a;background:#1d2340;color:inherit;border-radius:10px;padding:6px 12px}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}button:disabled{opacity:.5;cursor:default}
+form{display:flex;gap:8px;padding:12px 18px;border-top:1px solid #262b45;background:#151a30}
+textarea{flex:1;resize:none;font:inherit;color:inherit;background:#0e1120;border:1px solid #39406a;border-radius:10px;padding:8px 10px}
+</style></head>
+<body>
+<header><span class="av" id="av"></span><div><b id="nm"></b><small id="ds"></small></div><button type="button" id="reset">Reset chat</button></header>
+<div id="chat" aria-live="polite"></div>
+<div id="starters"></div>
+<form id="f"><textarea id="q" rows="2" placeholder="Type a message... (Enter to send)"></textarea><button class="primary" id="send">Send</button></form>
+<script>
+const A = /*__AGENT__*/null;
+const $ = (id) => document.getElementById(id);
+let history = [];
+$("av").textContent = A.avatar; $("nm").textContent = A.name; $("ds").textContent = A.description;
+function add(cls, text) { const d = document.createElement("div"); d.className = "msg " + cls; d.textContent = text; $("chat").appendChild(d); d.scrollIntoView({block: "end"}); }
+function start() {
+  history = []; $("chat").innerHTML = ""; $("starters").innerHTML = "";
+  if (A.greeting) add("bot", A.greeting);
+  A.starters.forEach((s) => { const b = document.createElement("button"); b.type = "button"; b.textContent = s; b.onclick = () => send(s); $("starters").appendChild(b); });
+}
+async function send(text) {
+  text = text.trim(); if (!text || $("send").disabled) return;
+  $("starters").innerHTML = ""; $("q").value = ""; add("user", text); $("send").disabled = true;
+  try {
+	const r = await fetch("api/chat", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({message: text, history: history.slice(-40)})});
+	const data = await r.json().catch(() => ({}));
+	if (!r.ok) throw new Error(data.error || ("HTTP " + r.status));
+	(data.tool_events || []).forEach((e) => add("tool", "\\u{1F527} used " + e.tool));
+	add("bot", data.reply);
+	history.push({role: "user", content: text}, {role: "assistant", content: data.reply});
+  } catch (e) { add("err", "Error: " + e.message); }
+  finally { $("send").disabled = false; $("q").focus(); }
+}
+$("f").onsubmit = (e) => { e.preventDefault(); send($("q").value); };
+$("q").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send($("q").value); } };
+$("reset").onclick = start;
+start();
+</script>
+</body></html>
+"""
+
+
+def _serve_page(cfg: dict) -> bytes:
+	name = str(cfg.get("name") or "Agent")
+	theme = str(cfg.get("theme_color") or "")
+	agent = {
+		"name": name,
+		"avatar": str(cfg.get("avatar") or ""),
+		"description": str(cfg.get("description") or ""),
+		"greeting": str(cfg.get("greeting") or ""),
+		"starters": [str(s) for s in (cfg.get("starters") or []) if str(s).strip()][:8],
+	}
+	# JSON inside <script>: escape characters that could close the tag or start HTML
+	data = json.dumps(agent).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+	page = (
+		SERVE_PAGE.replace("/*__AGENT__*/null", data)
+		.replace("__AGENT_TITLE__", html.escape(name))
+		.replace("__THEME__", theme if re.fullmatch(r"#[0-9a-fA-F]{6}", theme) else "#6d5efc")
+	)
+	return page.encode("utf-8")
+
+
+def _host_name(host_header: str) -> str:
+	host = (host_header or "").strip().lower()
+	if host.startswith("["):
+		return host[1:host.find("]")] if "]" in host else host
+	return host.rsplit(":", 1)[0] if host.count(":") == 1 else host
+
+
+def _clean_history(raw) -> list:
+	if raw is None:
+		return []
+	if not isinstance(raw, list) or len(raw) > MAX_HISTORY_MESSAGES:
+		raise ValueError(f"history must be a list of at most {MAX_HISTORY_MESSAGES} messages")
+	clean = []
+	for m in raw:
+		if not isinstance(m, dict) or m.get("role") not in ("user", "assistant") or not isinstance(m.get("content"), str):
+			raise ValueError("history entries must be {\"role\": \"user\"|\"assistant\", \"content\": \"...\"}")
+		clean.append({"role": m["role"], "content": m["content"][:MAX_MESSAGE_CHARS]})
+	return clean
+
+
+def make_server(cfg: dict, host="127.0.0.1", port=8080, api_key=None, workspace=None, allowed_hosts=None, quiet=False):
+	"""Create (but do not start) the web chat / JSON API server for an agent."""
+	page = _serve_page(cfg)
+	name = str(cfg.get("name") or "Agent")
+	allowed = {"localhost", "127.0.0.1", "::1"}
+	if host not in ("", "0.0.0.0", "::"):
+		allowed.add(_host_name(host if ":" not in host else f"[{host}]"))
+	extra = allowed_hosts if allowed_hosts is not None else os.environ.get("AGENT_ALLOWED_HOSTS", "").split(",")
+	allowed.update(h.strip().lower() for h in extra if h and h.strip())
+
+	class Handler(BaseHTTPRequestHandler):
+		server_version = f"AgentForge/{RUNTIME_VERSION}"
+		sys_version = ""
+
+		def log_message(self, fmt, *args):
+			if not quiet:
+				super().log_message(fmt, *args)
+
+		def _send(self, code, body: bytes, ctype: str):
+			self.send_response(code)
+			self.send_header("Content-Type", ctype)
+			self.send_header("Content-Length", str(len(body)))
+			self.send_header("Cache-Control", "no-store")
+			self.send_header("X-Content-Type-Options", "nosniff")
+			self.send_header("Referrer-Policy", "no-referrer")
+			self.send_header(
+				"Content-Security-Policy",
+				"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; "
+				"base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+			)
+			self.end_headers()
+			if self.command != "HEAD":
+				self.wfile.write(body)
+
+		def _json(self, code, obj):
+			self._send(code, json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+
+		def _host_ok(self):
+			# Blocks DNS-rebinding: only known host names may talk to the agent.
+			if "*" in allowed or _host_name(self.headers.get("Host", "")) in allowed:
+				return True
+			self._json(403, {"error": "Host not allowed. Add it to AGENT_ALLOWED_HOSTS to open the agent from other machines."})
+			return False
+
+		def do_GET(self):
+			if not self._host_ok():
+				return
+			path = urllib.parse.urlparse(self.path).path
+			if path in ("/", "/index.html"):
+				self._send(200, page, "text/html; charset=utf-8")
+			elif path == "/api/health":
+				self._json(200, {"status": "ok", "agent": name, "runtime": RUNTIME_VERSION})
+			else:
+				self._json(404, {"error": "not found"})
+
+		do_HEAD = do_GET
+
+		def do_POST(self):
+			if not self._host_ok():
+				return
+			if urllib.parse.urlparse(self.path).path != "/api/chat":
+				return self._json(404, {"error": "not found"})
+			origin = self.headers.get("Origin")
+			if origin and urllib.parse.urlparse(origin).netloc.lower() != self.headers.get("Host", "").lower():
+				return self._json(403, {"error": "cross-origin requests are not allowed"})
+			if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
+				return self._json(415, {"error": "Content-Type must be application/json"})
+			try:
+				length = int(self.headers.get("Content-Length") or 0)
+			except ValueError:
+				length = -1
+			if length <= 0 or length > MAX_BODY_BYTES:
+				return self._json(413 if length > MAX_BODY_BYTES else 400, {"error": f"request body must be 1-{MAX_BODY_BYTES} bytes"})
+			try:
+				body = json.loads(self.rfile.read(length).decode("utf-8"))
+				if not isinstance(body, dict):
+					raise ValueError("body must be a JSON object")
+				message = body.get("message")
+				if not isinstance(message, str) or not message.strip():
+					raise ValueError("'message' is required")
+				if len(message) > MAX_MESSAGE_CHARS:
+					raise ValueError(f"'message' is longer than {MAX_MESSAGE_CHARS} characters")
+				history = _clean_history(body.get("history"))
+			except (ValueError, UnicodeDecodeError) as exc:
+				return self._json(400, {"error": str(exc)})
+			try:
+				reply, events = run_turn(cfg, history, message.strip(), api_key, None, workspace)
+			except LLMError as exc:
+				return self._json(502, {"error": str(exc)})
+			self._json(200, {"reply": reply, "tool_events": events})
+
+	server = ThreadingHTTPServer((host, port), Handler)
+	server.daemon_threads = True
+	return server
+
+
+def serve(cfg: dict, host="127.0.0.1", port=8080, api_key=None, workspace=None) -> int:
+	server = make_server(cfg, host, port, api_key, workspace)
+	shown = "localhost" if host in ("", "0.0.0.0", "::") else (f"[{host}]" if ":" in host else host)
+	print(f"{cfg.get('name') or 'Agent'} is running at http://{shown}:{server.server_address[1]}  (Ctrl+C to stop)", flush=True)
+
+	def _stop(signum, frame):
+		raise KeyboardInterrupt
+
+	try:
+		signal.signal(signal.SIGTERM, _stop)  # `docker stop` sends SIGTERM
+	except (ValueError, OSError, AttributeError):
+		pass
+	try:
+		server.serve_forever()
+	except KeyboardInterrupt:
+		pass
+	finally:
+		server.server_close()
+	return 0
+
+
 def main(argv=None):
 	for stream in (sys.stdout, sys.stderr):
 		try:
@@ -471,13 +714,18 @@ def main(argv=None):
 	parser.add_argument("--api-key", help="API key (otherwise read from the configured environment variable)")
 	parser.add_argument("--workspace", default=str(here / "workspace"), help="folder the file tools may access")
 	parser.add_argument("--show-prompt", action="store_true", help="print the compiled system prompt and exit")
+	parser.add_argument("--serve", action="store_true", help="run a web chat + JSON API instead of the terminal chat")
+	parser.add_argument("--host", default="127.0.0.1", help="address for --serve (use 0.0.0.0 inside containers)")
+	parser.add_argument("--port", type=int, default=8080, help="port for --serve")
 	args = parser.parse_args(argv)
 
-	cfg = json.loads(Path(args.config).read_text(encoding="utf-8"))
+	cfg = apply_env_overrides(json.loads(Path(args.config).read_text(encoding="utf-8")))
 	if args.show_prompt:
 		print(base_messages(cfg, enabled_tools(cfg))[0]["content"])
 		return 0
 	Path(args.workspace).mkdir(parents=True, exist_ok=True)
+	if args.serve:
+		return serve(cfg, args.host, args.port, _resolve_api_key(cfg, args.api_key), args.workspace)
 	agent = Agent(cfg, _resolve_api_key(cfg, args.api_key), args.workspace)
 	name = cfg.get("name") or "Agent"
 

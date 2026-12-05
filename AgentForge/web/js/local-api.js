@@ -53,7 +53,7 @@
       ask_clarifying: false, admit_uncertainty: true, cite_sources: false, pii_protection: true,
       stay_on_topic: false, refuse_topics: [],
     },
-    exports: { python: true, html: true, ollama: true, copilot: true },
+    exports: { python: true, html: true, ollama: true, copilot: true, docker: false },
   };
   const FLOAT_PATHS = new Set(["model.temperature", "model.top_p"]);
 
@@ -463,6 +463,102 @@
     return `${today(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}${sign}${pad(Math.floor(Math.abs(off) / 60))}:${pad(Math.abs(off) % 60)}`;
   }
 
+  // ---- Docker export (mirrors exporter.py)
+  const LOCAL_HOST_RE = /^(https?:\/\/)(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?=[:/]|$)/i;
+  const ENV_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+  function dockerBaseUrl(cfg) {
+    const m = cfg.model;
+    const base = m.base_url || DEFAULT_BASE_URLS[m.provider] || "";
+    const docker = base.replace(LOCAL_HOST_RE, "$1host.docker.internal");
+    return docker !== base ? docker : null;
+  }
+
+  function dockerKeyEnv(cfg) {
+    const m = cfg.model;
+    if (m.provider === "ollama" || m.provider === "lmstudio") return null;
+    return ENV_NAME_RE.test(m.api_key_env) ? m.api_key_env : "AGENT_API_KEY";
+  }
+
+  const yamlStr = (value) => JSON.stringify(value).split("$").join("$$");
+
+  function dockerfile(cfg) {
+    return `# ${cfg.slug} - AI agent container built with AgentForge\n`
+      + "# Build and run:  docker compose up --build   (then open http://localhost:8080)\n"
+      + "FROM python:3.12-slim\n"
+      + "WORKDIR /app\n"
+      + "ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1\n"
+      + "COPY agent.json agent.py ./\n"
+      + "COPY workspace/ ./workspace/\n"
+      + "RUN useradd --create-home --uid 10001 agent && chown -R agent:agent /app\n"
+      + "USER agent\n"
+      + "EXPOSE 8080\n"
+      + "HEALTHCHECK --interval=30s --timeout=5s --start-period=5s "
+      + 'CMD ["python", "-c", "import urllib.request; urllib.request.urlopen(\'http://127.0.0.1:8080/api/health\', timeout=4)"]\n'
+      + 'CMD ["python", "agent.py", "--serve", "--host", "0.0.0.0", "--port", "8080"]\n';
+  }
+
+  function dockerCompose(cfg) {
+    const base = dockerBaseUrl(cfg), keyEnv = dockerKeyEnv(cfg);
+    const env = [];
+    if (base) {
+      env.push("      # The container reaches the model server on your computer through host.docker.internal\n"
+        + `      AGENT_BASE_URL: ${yamlStr(base)}\n`);
+    }
+    if (keyEnv) {
+      env.push("      # Read from your shell or a .env file next to this file - never stored in the image\n"
+        + `      ${keyEnv}: \${${keyEnv}:-}\n`);
+    }
+    env.push("      # Host names allowed to open the agent - add your server name to use it from other machines\n"
+      + '      AGENT_ALLOWED_HOSTS: "localhost,127.0.0.1"\n');
+    let ollama = "";
+    if (cfg.model.provider === "ollama") {
+      ollama = "\n# Prefer running Ollama in Docker too? Uncomment the lines below, set AGENT_BASE_URL to\n"
+        + '# "http://ollama:11434" and pull your model with:  docker compose exec ollama ollama pull <model>\n'
+        + "#  ollama:\n#    image: ollama/ollama\n#    volumes:\n#      - ollama:/root/.ollama\n#volumes:\n#  ollama:\n";
+    }
+    return `# ${cfg.slug} - run with:  docker compose up --build\n`
+      + "# Then open http://localhost:8080 in your browser. Stop with:  docker compose down\n"
+      + "services:\n"
+      + "  agent:\n"
+      + "    build: .\n"
+      + `    image: ${cfg.slug}:latest\n`
+      + "    ports:\n"
+      + '      - "127.0.0.1:8080:8080"   # use "8080:8080" to allow other machines\n'
+      + "    environment:\n"
+      + env.join("")
+      + "    extra_hosts:\n"
+      + '      - "host.docker.internal:host-gateway"\n'
+      + "    volumes:\n"
+      + "      - ./workspace:/app/workspace\n"
+      + "    restart: unless-stopped\n"
+      + ollama;
+  }
+
+  const DOCKERIGNORE = ".env\ntranscripts/\n__pycache__/\n*.pyc\n";
+
+  function dockerReadme(cfg) {
+    const base = dockerBaseUrl(cfg), keyEnv = dockerKeyEnv(cfg);
+    const lines = [
+      "### Option E - Docker container (web chat + API)\nRequires Docker Desktop or Docker Engine with Compose.\n"
+        + "```\ndocker compose up --build\n```\n"
+        + "Then open http://localhost:8080 to chat in your browser. Stop it with `docker compose down`.",
+    ];
+    if (base) {
+      lines.push("- The container talks to the model server on your computer via `host.docker.internal` "
+        + "(see `AGENT_BASE_URL` in `docker-compose.yml`). On Linux, make sure that server listens on all "
+        + "interfaces (for Ollama: `OLLAMA_HOST=0.0.0.0`).");
+    }
+    if (keyEnv) {
+      lines.push(`- Set \`${keyEnv}\` in your shell or in a \`.env\` file next to \`docker-compose.yml\` before starting. `
+        + "The key is passed in at run time and never stored in the image.");
+    }
+    lines.push("- Files for the file tools go in `workspace/` (shared with the container). On Linux, run "
+      + "`chmod a+w workspace` if the agent cannot save notes.");
+    lines.push('- API: `POST /api/chat` with `{"message": "...", "history": []}` returns `{"reply": "..."}`.');
+    return lines.join("\n");
+  }
+
   function readme(cfg, now) {
     const m = cfg.model, ex = cfg.exports;
     const env = m.api_key_env || "API_KEY";
@@ -493,12 +589,15 @@
       how.push(`### Option D - GitHub Copilot custom agent\nCopy \`${cfg.slug}.agent.md\` into your repository's `
         + "`.github/agents/` folder. It will appear in the Copilot Chat agent picker in VS Code / Visual Studio.");
     }
+    if (ex.docker) how.push(dockerReadme(cfg));
     sections.push(how.join("\n\n"));
     sections.push("## Files\n| File | Purpose |\n|---|---|\n| `agent.json` | Full agent definition (edit or re-import into AgentForge) |\n"
       + (ex.python ? "| `agent.py`, `run.bat`, `run.sh` | Terminal chat runtime |\n" : "")
       + (ex.html ? "| `chat.html` | Standalone browser chat |\n" : "")
       + (ex.ollama ? "| `Modelfile` | Ollama custom model |\n" : "")
-      + (ex.copilot ? `| \`${cfg.slug}.agent.md\` | GitHub Copilot custom agent |\n` : ""));
+      + (ex.copilot ? `| \`${cfg.slug}.agent.md\` | GitHub Copilot custom agent |\n` : "")
+      + (ex.docker && !ex.python ? "| `agent.py` | Agent runtime (used by the container) |\n" : "")
+      + (ex.docker ? "| `Dockerfile`, `docker-compose.yml`, `.dockerignore` | Docker container (web chat + API on port 8080) |\n" : ""));
     sections.push("## Privacy\nNo API keys are stored in this package. Your conversations go only to the model provider you configured.");
     return sections.filter(Boolean).join("\n\n") + "\n";
   }
@@ -527,15 +626,22 @@
     cfg.exported_at = isoLocal(now);
     const ex = cfg.exports;
     const files = { "agent.json": JSON.stringify(cfg, null, 2) + "\n", "README.md": readme(cfg, now) };
-    if (ex.python) {
+    if (ex.python || ex.docker) {
       files["agent.py"] = await runtimeFile("agent.py");
+      files["workspace/README.txt"] = "Put files here that your agent's file tools (list_files / read_file) may access.\n";
+    }
+    if (ex.python) {
       files["run.bat"] = RUN_BAT;
       files["run.sh"] = RUN_SH;
-      files["workspace/README.txt"] = "Put files here that your agent's file tools (list_files / read_file) may access.\n";
     }
     if (ex.html) files["chat.html"] = chatHtml(cfg, await runtimeFile("chat.html"));
     if (ex.ollama) files["Modelfile"] = modelfile(cfg);
     if (ex.copilot) files[`${cfg.slug}.agent.md`] = copilotAgent(cfg);
+    if (ex.docker) {
+      files["Dockerfile"] = dockerfile(cfg);
+      files["docker-compose.yml"] = dockerCompose(cfg);
+      files[".dockerignore"] = DOCKERIGNORE;
+    }
     return { cfg, files };
   }
 

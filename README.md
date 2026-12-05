@@ -8,7 +8,7 @@ Built with **Blazor WebAssembly (.NET 8)** and prerendered to static HTML for fa
 
 ## 🤖 AI Agent Builder
 
-[AI Agent Builder](https://www.itsalldevtools.com/ai-agent-builder) lets you build a custom AI agent without writing code. You pick a template, persona, model, tools and knowledge, test it in a playground, and download a ready-to-run package. It's free, with no billing.
+[AI Agent Builder](https://www.itsalldevtools.com/ai-agent-builder) lets you build a custom AI agent without writing code. You pick one of 21 templates, a persona, model, tools and knowledge, test it in a playground, and download a ready-to-run package (terminal app, browser chat, Ollama Modelfile, GitHub Copilot agent or Docker container). It's free, with no billing.
 
 - Source: [`AgentForge/`](AgentForge/README.md), a standalone app that also runs locally with `python server.py`.
 - On the website it runs entirely in the browser (`AgentForge/web/js/local-api.js`). The project file publishes it to `/agent-builder-app/`, and [`Pages/AiAgentBuilder.razor`](Pages/AiAgentBuilder.razor) embeds it.

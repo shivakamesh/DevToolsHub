@@ -279,6 +279,7 @@
         <label class="export-card"><input type="checkbox" data-path="exports.html"><div><b>🌐 Browser chat</b><small>chat.html – double-click to chat in your browser.</small></div></label>
         <label class="export-card"><input type="checkbox" data-path="exports.ollama"><div><b>🦙 Ollama model</b><small>Modelfile – create your own named local model.</small></div></label>
         <label class="export-card"><input type="checkbox" data-path="exports.copilot"><div><b>🤖 Copilot agent</b><small>.agent.md – custom agent for GitHub Copilot.</small></div></label>
+        <label class="export-card"><input type="checkbox" data-path="exports.docker"><div><b>🐳 Docker container</b><small>Dockerfile + docker-compose.yml – web chat &amp; API at localhost:8080.</small></div></label>
       </div>
       <div class="row actions">
         <button class="btn primary big" id="btnDownload">⬇ Download agent package (.zip)</button>
@@ -341,6 +342,7 @@
       <tr><td>🌐 Browser chat</td><td>Unzip and open <code>chat.html</code>. Paste an API key in Settings if your model needs one.</td></tr>
       <tr><td>🦙 Ollama</td><td><code>ollama create my-agent -f Modelfile</code>, then <code>ollama run my-agent</code> – or pick it in any Ollama app.</td></tr>
       <tr><td>🤖 Copilot</td><td>Copy the <code>.agent.md</code> file into <code>.github/agents/</code> of your repository.</td></tr>
+      <tr><td>🐳 Docker</td><td>Unzip, run <code>docker compose up --build</code> in the folder, then open <code>http://localhost:8080</code>. Local models (Ollama / LM Studio) on your computer are reached automatically; cloud API keys are passed in from your environment or a <code>.env</code> file.</td></tr>
     </table>
     <h3>Free models</h3>
     <ul>

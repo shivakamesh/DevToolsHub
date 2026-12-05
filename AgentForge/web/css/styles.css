@@ -168,6 +168,7 @@ input[type=checkbox] { width: auto; accent-color: var(--accent); }
 .export-card { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--panel); cursor: pointer; }
 .export-card input { margin-top: 3px; }
 .export-card small { display: block; margin-top: 3px; }
+.export-grid .export-card:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .actions { margin: 6px 0 24px; }
 
 /* ---------- library / help ---------- */

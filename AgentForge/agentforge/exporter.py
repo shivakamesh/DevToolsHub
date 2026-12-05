@@ -63,7 +63,7 @@ DEFAULT_CONFIG = {
 		"stay_on_topic": False,
 		"refuse_topics": [],
 	},
-	"exports": {"python": True, "html": True, "ollama": True, "copilot": True},
+	"exports": {"python": True, "html": True, "ollama": True, "copilot": True, "docker": False},
 }
 
 
@@ -236,6 +236,121 @@ PROVIDER_SETUP = {
 }
 
 
+_LOCAL_HOST_RE = re.compile(r"^(https?://)(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?=[:/]|$)", re.I)
+_ENV_NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+
+def _docker_base_url(cfg: dict):
+	"""Model URL as seen from inside a container, or None when it needs no change."""
+	m = cfg["model"]
+	base = m["base_url"] or runtime.DEFAULT_BASE_URLS.get(m["provider"], "")
+	docker = _LOCAL_HOST_RE.sub(r"\1host.docker.internal", base)
+	return docker if docker != base else None
+
+
+def _docker_key_env(cfg: dict):
+	"""Environment variable that carries the API key into the container (None for keyless local providers)."""
+	m = cfg["model"]
+	if m["provider"] in ("ollama", "lmstudio"):
+		return None
+	return m["api_key_env"] if _ENV_NAME_RE.fullmatch(m["api_key_env"]) else "AGENT_API_KEY"
+
+
+def _yaml_str(value: str) -> str:
+	return json.dumps(value, ensure_ascii=False).replace("$", "$$")
+
+
+def _dockerfile(cfg: dict) -> str:
+	return (
+		f"# {cfg['slug']} - AI agent container built with AgentForge\n"
+		"# Build and run:  docker compose up --build   (then open http://localhost:8080)\n"
+		"FROM python:3.12-slim\n"
+		"WORKDIR /app\n"
+		"ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1\n"
+		"COPY agent.json agent.py ./\n"
+		"COPY workspace/ ./workspace/\n"
+		"RUN useradd --create-home --uid 10001 agent && chown -R agent:agent /app\n"
+		"USER agent\n"
+		"EXPOSE 8080\n"
+		"HEALTHCHECK --interval=30s --timeout=5s --start-period=5s "
+		'CMD ["python", "-c", "import urllib.request; urllib.request.urlopen(\'http://127.0.0.1:8080/api/health\', timeout=4)"]\n'
+		'CMD ["python", "agent.py", "--serve", "--host", "0.0.0.0", "--port", "8080"]\n'
+	)
+
+
+def _docker_compose(cfg: dict) -> str:
+	base, key_env = _docker_base_url(cfg), _docker_key_env(cfg)
+	env = []
+	if base:
+		env.append(
+			"      # The container reaches the model server on your computer through host.docker.internal\n"
+			f"      AGENT_BASE_URL: {_yaml_str(base)}\n"
+		)
+	if key_env:
+		env.append(
+			"      # Read from your shell or a .env file next to this file - never stored in the image\n"
+			f"      {key_env}: ${{{key_env}:-}}\n"
+		)
+	env.append(
+		"      # Host names allowed to open the agent - add your server name to use it from other machines\n"
+		'      AGENT_ALLOWED_HOSTS: "localhost,127.0.0.1"\n'
+	)
+	ollama = ""
+	if cfg["model"]["provider"] == "ollama":
+		ollama = (
+			"\n# Prefer running Ollama in Docker too? Uncomment the lines below, set AGENT_BASE_URL to\n"
+			'# "http://ollama:11434" and pull your model with:  docker compose exec ollama ollama pull <model>\n'
+			"#  ollama:\n#    image: ollama/ollama\n#    volumes:\n#      - ollama:/root/.ollama\n#volumes:\n#  ollama:\n"
+		)
+	return (
+		f"# {cfg['slug']} - run with:  docker compose up --build\n"
+		"# Then open http://localhost:8080 in your browser. Stop with:  docker compose down\n"
+		"services:\n"
+		"  agent:\n"
+		"    build: .\n"
+		f"    image: {cfg['slug']}:latest\n"
+		"    ports:\n"
+		'      - "127.0.0.1:8080:8080"   # use "8080:8080" to allow other machines\n'
+		"    environment:\n"
+		+ "".join(env)
+		+ "    extra_hosts:\n"
+		'      - "host.docker.internal:host-gateway"\n'
+		"    volumes:\n"
+		"      - ./workspace:/app/workspace\n"
+		"    restart: unless-stopped\n"
+		+ ollama
+	)
+
+
+DOCKERIGNORE = ".env\ntranscripts/\n__pycache__/\n*.pyc\n"
+
+
+def _docker_readme(cfg: dict) -> str:
+	base, key_env = _docker_base_url(cfg), _docker_key_env(cfg)
+	lines = [
+		"### Option E - Docker container (web chat + API)\nRequires Docker Desktop or Docker Engine with Compose.\n"
+		"```\ndocker compose up --build\n```\n"
+		"Then open http://localhost:8080 to chat in your browser. Stop it with `docker compose down`."
+	]
+	if base:
+		lines.append(
+			"- The container talks to the model server on your computer via `host.docker.internal` "
+			"(see `AGENT_BASE_URL` in `docker-compose.yml`). On Linux, make sure that server listens on all "
+			"interfaces (for Ollama: `OLLAMA_HOST=0.0.0.0`)."
+		)
+	if key_env:
+		lines.append(
+			f"- Set `{key_env}` in your shell or in a `.env` file next to `docker-compose.yml` before starting. "
+			"The key is passed in at run time and never stored in the image."
+		)
+	lines.append(
+		"- Files for the file tools go in `workspace/` (shared with the container). On Linux, run "
+		"`chmod a+w workspace` if the agent cannot save notes."
+	)
+	lines.append('- API: `POST /api/chat` with `{"message": "...", "history": []}` returns `{"reply": "..."}`.')
+	return "\n".join(lines)
+
+
 def _readme(cfg: dict) -> str:
 	m, ex = cfg["model"], cfg["exports"]
 	env = m["api_key_env"] or "API_KEY"
@@ -270,6 +385,8 @@ def _readme(cfg: dict) -> str:
 			f"### Option D - GitHub Copilot custom agent\nCopy `{cfg['slug']}.agent.md` into your repository's "
 			"`.github/agents/` folder. It will appear in the Copilot Chat agent picker in VS Code / Visual Studio."
 		)
+	if ex.get("docker"):
+		how.append(_docker_readme(cfg))
 	sections.append("\n\n".join(how))
 	sections.append(
 		"## Files\n| File | Purpose |\n|---|---|\n| `agent.json` | Full agent definition (edit or re-import into AgentForge) |\n"
@@ -277,6 +394,8 @@ def _readme(cfg: dict) -> str:
 		+ ("| `chat.html` | Standalone browser chat |\n" if ex.get("html") else "")
 		+ ("| `Modelfile` | Ollama custom model |\n" if ex.get("ollama") else "")
 		+ (f"| `{cfg['slug']}.agent.md` | GitHub Copilot custom agent |\n" if ex.get("copilot") else "")
+		+ ("| `agent.py` | Agent runtime (used by the container) |\n" if ex.get("docker") and not ex.get("python") else "")
+		+ ("| `Dockerfile`, `docker-compose.yml`, `.dockerignore` | Docker container (web chat + API on port 8080) |\n" if ex.get("docker") else "")
 	)
 	sections.append("## Privacy\nNo API keys are stored in this package. Your conversations go only to the model provider you configured.")
 	return "\n\n".join(s for s in sections if s) + "\n"
@@ -300,17 +419,22 @@ def build_files(raw: dict) -> dict:
 		"agent.json": json.dumps(cfg, indent=2, ensure_ascii=False) + "\n",
 		"README.md": _readme(cfg),
 	}
-	if ex.get("python"):
+	if ex.get("python") or ex.get("docker"):
 		files["agent.py"] = (RUNTIME_DIR / "agent.py").read_text(encoding="utf-8")
+		files["workspace/README.txt"] = "Put files here that your agent's file tools (list_files / read_file) may access.\n"
+	if ex.get("python"):
 		files["run.bat"] = RUN_BAT
 		files["run.sh"] = RUN_SH
-		files["workspace/README.txt"] = "Put files here that your agent's file tools (list_files / read_file) may access.\n"
 	if ex.get("html"):
 		files["chat.html"] = _chat_html(cfg)
 	if ex.get("ollama"):
 		files["Modelfile"] = _modelfile(cfg)
 	if ex.get("copilot"):
 		files[f"{cfg['slug']}.agent.md"] = _copilot_agent(cfg)
+	if ex.get("docker"):
+		files["Dockerfile"] = _dockerfile(cfg)
+		files["docker-compose.yml"] = _docker_compose(cfg)
+		files[".dockerignore"] = DOCKERIGNORE
 	return files
 
 

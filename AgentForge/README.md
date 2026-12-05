@@ -33,7 +33,7 @@ The hosted playground calls your model directly from the browser, so local model
 
 | Step | Options |
 |---|---|
-| 🚀 Start | 11 templates: Blank, Customer Support, Email Assistant, Code Reviewer, Writing Coach, Data Analyst, Tutor, Meeting Summarizer, Research Assistant, Translator, Productivity Coach |
+| 🚀 Start | 21 templates: Blank, Customer Support, Email Assistant, Code Reviewer, Writing Coach, Data Analyst, Tutor, Meeting Summarizer, Research Assistant, Translator, Productivity Coach, Social Media Manager, Interview & Career Coach, IT Helpdesk, Technical Writer, Shell & DevOps Helper, Travel Planner, Recipe & Meal Planner, Budget Helper, Contract Explainer, Brainstorm Partner |
 | 🪪 Identity | Name, category, description, avatar, theme colour, greeting |
 | 🎭 Persona & Style | Role, goal, audience, tone (multi-select and custom), expertise level, reply length, format (Markdown, plain, bullets, steps, JSON), reply language, emojis |
 | 📋 Instructions | Free-text instructions, "Always" rules, "Never" rules |
@@ -42,7 +42,7 @@ The hosted playground calls your model directly from the browser, so local model
 | 🧠 Model | Ollama, LM Studio, Google Gemini, Groq, OpenRouter, OpenAI, Azure OpenAI, Anthropic, or any OpenAI-compatible server. Includes model auto-detection, temperature, top-p, max tokens and context window |
 | 🛠️ Tools & Memory | Built-in tools (date/time, calculator, list/read files, write notes, fetch web page), conversation memory length, auto-saved transcripts, and GitHub Copilot tool selection |
 | 🛡️ Guardrails | Admit uncertainty, ask clarifying questions, cite sources, protect personal data, stay on topic, and a list of topics to refuse |
-| 📦 Test & Download | Playground chat, choice of export formats, zip download, agent.json download, save to "My Agents" |
+| 📦 Test & Download | Playground chat, choice of export formats (terminal app, browser chat, Ollama Modelfile, Copilot agent, Docker container), zip download, agent.json download, save to "My Agents" |
 
 Drafts are saved automatically in your browser. **My Agents** lets you edit, duplicate, download or delete saved agents.
 Use **Import** to load an `agent.json` file back in.
@@ -58,11 +58,33 @@ my-agent/
 ├── workspace/          folder that the file tools are allowed to access
 ├── chat.html           standalone browser chat (double-click to open)
 ├── Modelfile           `ollama create my-agent -f Modelfile` → `ollama run my-agent`
-└── my-agent.agent.md   GitHub Copilot custom agent (copy to .github/agents/)
+├── my-agent.agent.md   GitHub Copilot custom agent (copy to .github/agents/)
+└── Dockerfile, docker-compose.yml, .dockerignore   Docker container (optional, off by default)
 ```
 
 API keys are **never** written into the package. The terminal app reads the key from the environment variable you
 configured (or asks for it). The browser chat stores the key only in that browser's local storage.
+
+### Docker export
+
+Tick **🐳 Docker container** on the last step. Then, in the unzipped folder:
+
+```
+docker compose up --build
+```
+
+Open **http://localhost:8080** to chat with the agent in your browser. Stop it with `docker compose down`.
+
+- The container runs `python agent.py --serve`, a small stdlib web server with a chat page, `GET /api/health`, and
+  `POST /api/chat` (`{"message": "...", "history": [...]}` → `{"reply": "...", "tool_events": [...]}`).
+  You can run the same mode without Docker: `python agent.py --serve --port 8080`.
+- Local model servers on your computer (Ollama, LM Studio, `localhost` URLs) are reached through
+  `host.docker.internal`; `docker-compose.yml` sets `AGENT_BASE_URL` for you.
+- Cloud API keys are passed in at run time from your shell or a `.env` file next to `docker-compose.yml`. They are
+  never baked into the image.
+- The port is published on `127.0.0.1` only. To open the agent from other machines, publish `8080:8080` and add the
+  server name to `AGENT_ALLOWED_HOSTS`.
+- Runtime environment overrides: `AGENT_BASE_URL`, `AGENT_MODEL`, `AGENT_API_KEY`, `AGENT_ALLOWED_HOSTS`.
 
 ## Help & videos
 
@@ -111,5 +133,7 @@ python -m unittest discover -s tests -t .
 
 ## Security notes
 - The server listens on `127.0.0.1` only and rejects cross-origin API calls.
+- The exported `--serve` mode (Docker) rejects cross-origin requests and unknown `Host` headers (DNS-rebinding
+  protection), limits request sizes, and runs as a non-root user in the container.
 - In the playground, file tools are disabled. In the exported app, file tools can only access the `workspace/` folder.
 - The calculator uses a safe arithmetic parser (no `eval`).
