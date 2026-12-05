@@ -4,7 +4,7 @@
 
 <PageTitle>DevToolsHub - Free Online Developer Tools & Electrical Calculators</PageTitle>
 <HeadContent>
-    <meta name="description" content="Free developer tools: JSON formatter, regex tester, cron explainer, Base64, JWT decoder, hash, GUID and password generators. 100% in your browser." />
+    <meta name="description" content="Free developer tools and a no-code AI agent builder: JSON formatter, regex tester, cron explainer, Base64, JWT decoder, hash and password generators." />
     <link rel="canonical" href="https://www.itsalldevtools.com/" />
     <meta property="og:title" content="DevToolsHub - Free Online Developer Tools" />
     <meta property="og:description" content="Free developer tools that run 100% in your browser. Nothing is uploaded." />
@@ -23,6 +23,10 @@
             <span class="search-ico" aria-hidden="true">⌕</span>
             <input class="io" placeholder="Search tools…" @bind="query" @bind:event="oninput" aria-label="Search tools" />
             <kbd>Ctrl K</kbd>
+        </div>
+        <div class="hero-cta">
+            <a class="btn hero-cta-btn" href="@SiteFeatures.AgentBuilderHref"><span aria-hidden="true">🤖</span> Build your AI agent <span aria-hidden="true">→</span></a>
+            <span class="hero-cta-note"><span class="hero-cta-new">New</span> Free, no code, no sign-up</span>
         </div>
         <ul class="hero-stats">
             <li><span>🔒</span> 100% client-side</li>

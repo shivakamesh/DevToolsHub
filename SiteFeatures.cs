@@ -7,7 +7,7 @@ public static class SiteFeatures
     /// When true the site shows only the AI Agent Builder: navigation is hidden and every other page
     /// redirects to it. Set to false to bring all tools back (tools/verify-seo.sh reads this line).
     /// </summary>
-    public static bool AgentBuilderOnly { get; } = true;
+    public static bool AgentBuilderOnly { get; } = false;
 
     public const string AgentBuilderHref = "ai-agent-builder";
 

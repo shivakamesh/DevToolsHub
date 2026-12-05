@@ -308,6 +308,18 @@ mark { background: rgba(250, 204, 21, .35); color: inherit; }
 }
 .hero-stats { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; list-style: none; padding: 0; margin: 1.25rem 0 0; font-size: .84rem; color: var(--muted); }
 .hero-stats li { display: inline-flex; align-items: center; gap: .4rem; }
+.hero-cta { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; margin-top: 1rem; }
+.hero-cta-btn {
+    display: inline-flex; align-items: center; gap: .5rem; padding: .7rem 1.3rem; border-radius: 12px;
+    font-size: .98rem; font-weight: 600; text-decoration: none;
+    box-shadow: 0 6px 20px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.hero-cta-btn:hover { color: #fff; text-decoration: none; transform: translateY(-1px); }
+.hero-cta-note { display: inline-flex; align-items: center; gap: .45rem; font-size: .84rem; color: var(--muted); }
+.hero-cta-new {
+    padding: .1rem .45rem; border-radius: 6px; font-size: .7rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase;
+    color: var(--accent); background: var(--accent-soft);
+}
 
 /* ===== Sidebar filter ===== */
 .side-filter-wrap { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; }

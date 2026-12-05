@@ -15,7 +15,7 @@ Built with **Blazor WebAssembly (.NET 8)** and prerendered to static HTML for fa
 
 ### Agent-only mode
 
-Right now the site only shows the AI Agent Builder, and it fills the whole browser window; its ⛶ button switches to true full screen. Every other page redirects to `/ai-agent-builder` and is marked `noindex`; shared `/q/*` links keep working. To bring the other tools back, set `AgentBuilderOnly` to `false` in [`SiteFeatures.cs`](SiteFeatures.cs) and redeploy.
+The builder is listed with all other tools and is featured first on the home page. To show only the AI Agent Builder (full window, every other page redirecting to it and marked `noindex`), set `AgentBuilderOnly` to `true` in [`SiteFeatures.cs`](SiteFeatures.cs) and redeploy.
 
 ## Tools
 

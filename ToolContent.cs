@@ -926,6 +926,21 @@ public static class ToolContent
                 new Faq("Are my tokens stored?", "Request history, including headers, is saved only in this browser's localStorage so you can replay requests. Clear history to remove it. Nothing is sent to this site's servers."),
                 new Faq("Is my data safe?", "The request goes directly from your browser to the URL you enter and nowhere else. This site has no backend and does not see, log or store your requests or responses."),
             ]),
+
+        [SiteFeatures.AgentBuilderHref] = S("free no-code AI agent builder",
+            "An AI agent is a chatbot with a fixed role, rules, background knowledge and tools, such as a customer support assistant that answers from your FAQ or a code reviewer that follows your team's checklist. This AI agent builder lets you create one without writing code, similar to building a custom GPT, but the result is yours to keep. Start from one of 21 templates or a blank agent, then define its persona and tone, instructions, \"always\" and \"never\" rules, knowledge from pasted text or files, example conversations, guardrails and built-in tools like a calculator or file reader. Pick any model: free local models through Ollama or LM Studio, or Google Gemini, Groq, OpenRouter, OpenAI, Azure OpenAI and Anthropic Claude with your own API key. Test the agent in the playground, then download it as a terminal app, a double-click browser chat, an Ollama Modelfile, a GitHub Copilot custom agent or a Docker container.",
+            [
+                "Pick a template such as Customer Support, Code Reviewer, IT Helpdesk or Travel Planner, or start blank.",
+                "Fill in the agent's identity, persona, instructions, knowledge, examples and guardrails, step by step.",
+                "Choose a model provider and model, then chat with the agent in the playground to test it.",
+                "Select the download formats and download the .zip package to use the agent every day.",
+            ],
+            null,
+            new Faq("Is the AI agent builder free?", "Yes. There is no account, plan or payment. With a local model such as Ollama the agent is completely free to run. If you choose a cloud model, its provider bills you directly through your own API key."),
+            new Faq("Can I build an AI agent that runs offline with Ollama?", "Yes. Choose Ollama or LM Studio as the provider, install a free model such as llama3.2, and the downloaded agent runs entirely on your own computer."),
+            new Faq("How is this different from a custom GPT?", "A custom GPT only runs inside ChatGPT. Here you download the agent and run it anywhere, with the model you choose, including fully local models, and you can edit its agent.json at any time."),
+            new Faq("How do I run the agent in Docker?", "Tick Docker container on the download step, unzip the package and run docker compose up --build. The agent's web chat and JSON API are then available at http://localhost:8080."),
+            new Faq("Where are my agents and API keys stored?", "Agent settings are saved only in your browser. API keys are never written into the downloaded package; the agent reads them from an environment variable when it runs.")),
     };
 
     public static ToolSeo? For(string href) => Content.GetValueOrDefault(href);

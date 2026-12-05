@@ -9,6 +9,7 @@ public static class ToolCatalog
     // Tools ordered by estimated search popularity (most searched first). Unlisted tools go last.
     private static readonly string[] Popularity =
     [
+        SiteFeatures.AgentBuilderHref, // featured: newest tool
         "json-formatter", "diff-checker", "base64", "image-compressor", "pdf-tools", "regex-tester", "jwt-decoder", "url-encoder",
         "http-client", "log-viewer", "scratchpad",
         "what-is-my-ip", "curl-to-code", "code-to-image", "json-to-typescript",
@@ -280,7 +281,7 @@ public static class ToolCatalog
         new("README Generator", "readme-generator", "📘", "Generate", "Create a GitHub README.md with badges.",
             "Fill in your project details, choose sections and badges, preview the result and copy or download README.md."),
         new("AI Agent Builder", SiteFeatures.AgentBuilderHref, "🤖", "Generate", "Build a custom AI agent without coding and download it.",
-            "Start from a template or a blank agent, then fill in its identity, persona, instructions, knowledge, examples, model and tools step by step. Test it in the playground and download a ready-to-run package (terminal chat, browser chat, Ollama Modelfile and GitHub Copilot agent). Your agent settings stay in your browser; playground messages go only to the model provider you choose."),
+            "Start from a template or a blank agent, then fill in its identity, persona, instructions, knowledge, examples, model and tools step by step. Test it in the playground and download a ready-to-run package (terminal chat, browser chat, Ollama Modelfile, GitHub Copilot agent or Docker container). Your agent settings stay in your browser; playground messages go only to the model provider you choose."),
 
         // Games
         new("Typing Speed Test", "typing-speed-test", "⌨", "Games", "Test your WPM on C#, JavaScript and SQL code.",
