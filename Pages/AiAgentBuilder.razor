@@ -1,0 +1,17 @@
+@page "/ai-agent-builder"
+
+<ToolPage Title="AI Agent Builder"
+          Description="Build your own custom AI agent without coding: pick a template, describe its persona, rules and knowledge, choose a model, test it and download it to use every day."
+          SeoTitle="AI Agent Builder – Create an AI Agent Without Code"
+          SeoDescription="Build a custom AI agent without coding. Set persona, rules, knowledge and model (Ollama, OpenAI, Gemini, Claude…), test it and download it free.">
+    @* While the rest of the site is hidden, the builder fills the whole browser window. *@
+    <div class="agent-builder-frame glass @(SiteFeatures.AgentBuilderOnly ? "fullpage" : "")">
+        <iframe src="agent-builder-app/index.html" title="AI Agent Builder"
+                allow="clipboard-write; autoplay; fullscreen; picture-in-picture; encrypted-media; local-network-access"
+                allowfullscreen></iframe>
+    </div>
+    <p class="muted agent-builder-note">
+        Free, no sign-up. Agents are saved only in this browser.
+        <a href="agent-builder-app/index.html" target="_blank" rel="noopener">Open the builder in a new tab ↗</a>
+    </p>
+</ToolPage>

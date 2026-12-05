@@ -70,7 +70,11 @@ else if (!string.IsNullOrEmpty(tool?.Help))
     </section>
 }
 
-@if (tool is not null && ElectricalLinks.IsElectrical(tool.Href))
+@if (SiteFeatures.AgentBuilderOnly)
+{
+    @* Other tools are hidden, so don't link to them. *@
+}
+else if (tool is not null && ElectricalLinks.IsElectrical(tool.Href))
 {
     <nav class="related" aria-label="Related electrical calculators">
         <h2>Related electrical calculators</h2>

@@ -279,6 +279,8 @@ public static class ToolCatalog
             "Edit cells in the grid, set column alignment, or paste CSV, TSV or cells copied from Excel to import them. Copy the aligned Markdown table."),
         new("README Generator", "readme-generator", "📘", "Generate", "Create a GitHub README.md with badges.",
             "Fill in your project details, choose sections and badges, preview the result and copy or download README.md."),
+        new("AI Agent Builder", SiteFeatures.AgentBuilderHref, "🤖", "Generate", "Build a custom AI agent without coding and download it.",
+            "Start from a template or a blank agent, then fill in its identity, persona, instructions, knowledge, examples, model and tools step by step. Test it in the playground and download a ready-to-run package (terminal chat, browser chat, Ollama Modelfile and GitHub Copilot agent). Your agent settings stay in your browser; playground messages go only to the model provider you choose."),
 
         // Games
         new("Typing Speed Test", "typing-speed-test", "⌨", "Games", "Test your WPM on C#, JavaScript and SQL code.",

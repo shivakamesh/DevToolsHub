@@ -6,6 +6,17 @@
 
 Built with **Blazor WebAssembly (.NET 8)** and prerendered to static HTML for fast loads and SEO.
 
+## 🤖 AI Agent Builder
+
+[AI Agent Builder](https://www.itsalldevtools.com/ai-agent-builder) lets you build a custom AI agent without writing code. You pick a template, persona, model, tools and knowledge, test it in a playground, and download a ready-to-run package. It's free, with no billing.
+
+- Source: [`AgentForge/`](AgentForge/README.md), a standalone app that also runs locally with `python server.py`.
+- On the website it runs entirely in the browser (`AgentForge/web/js/local-api.js`). The project file publishes it to `/agent-builder-app/`, and [`Pages/AiAgentBuilder.razor`](Pages/AiAgentBuilder.razor) embeds it.
+
+### Agent-only mode
+
+Right now the site only shows the AI Agent Builder, and it fills the whole browser window; its ⛶ button switches to true full screen. Every other page redirects to `/ai-agent-builder` and is marked `noindex`; shared `/q/*` links keep working. To bring the other tools back, set `AgentBuilderOnly` to `false` in [`SiteFeatures.cs`](SiteFeatures.cs) and redeploy.
+
 ## Tools
 
 ### Format & validate
@@ -74,6 +85,14 @@ Built with **Blazor WebAssembly (.NET 8)** and prerendered to static HTML for fa
 
 ```bash
 dotnet run
+```
+
+Then open http://localhost:5050/ai-agent-builder. On Windows, double-click **`start.cmd`** (or press F5 in Visual Studio) to start the site and open that page automatically. The build copies `AgentForge/web` into `wwwroot/agent-builder-app/` (git-ignored), so edit the files under `AgentForge/`, not the copy.
+Run the AI Agent Builder on its own (Python 3.8+, no packages needed):
+
+```bash
+cd AgentForge
+python server.py
 ```
 
 ## Feedback

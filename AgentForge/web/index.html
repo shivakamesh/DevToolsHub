@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script>
+    // Hosts that strip "/index.html" (e.g. /agent-builder-app/index.html -> /agent-builder-app) would break relative URLs.
+    (function () {
+      var p = location.pathname;
+      if (location.protocol !== "file:" && p.length > 1 && !/\/$|\.html?$/i.test(p)) {
+        var b = document.createElement("base");
+        b.href = p + "/";
+        document.head.appendChild(b);
+      }
+    })();
+  </script>
+  <title>AgentForge – Build your own AI agent without code</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧩</text></svg>">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">🧩 <span>AgentForge</span></div>
+  <nav class="tabs">
+    <button class="tab active" data-view="builder">Builder</button>
+    <button class="tab" data-view="library">My Agents <span class="count" id="libCount">0</span></button>
+    <button class="tab" data-view="help">🎬 Help &amp; Videos</button>
+  </nav>
+  <div class="spacer"></div>
+  <span class="badge free" title="AgentForge is free. No account, no payment, nothing leaves your PC except calls to the model you choose.">Free · No billing</span>
+  <button class="btn" id="btnNew">＋ New agent</button>
+  <label class="btn" title="Import an agent.json exported earlier">⇪ Import<input type="file" id="importFile" accept=".json,application/json" hidden></label>
+  <button class="btn" id="btnFullscreen" title="Full screen" hidden>⛶ Full screen</button>
+</header>
+
+<!-- ================= BUILDER ================= -->
+<section class="view active" id="view-builder">
+  <aside class="steps" id="stepNav"></aside>
+
+  <main class="editor">
+    <!-- STEP: Template -->
+    <div class="step" data-step="template" data-title="Start" data-icon="🚀">
+      <h2>Start from a template</h2>
+      <p class="hint">Pick a ready-made starting point – every setting can be changed in the next steps. Choose <b>Blank</b> to start from scratch.</p>
+      <div class="video-banner" id="startBanner">
+        <span class="vb-icon">🎬</span>
+        <div><b>New here?</b> Watch three short videos (about 2 minutes in total) showing how to build, test and download an agent.</div>
+        <button class="btn primary" id="btnWatchIntro">▶ Watch the walkthrough</button>
+        <button class="btn" id="btnAllVideos">All help videos</button>
+      </div>
+      <div class="template-grid" id="templateGrid"></div>
+    </div>
+
+    <!-- STEP: Identity -->
+    <div class="step" data-step="identity" data-title="Identity" data-icon="🪪">
+      <h2>Identity</h2>
+      <p class="hint">How your agent is named and introduced.</p>
+      <div class="grid2">
+        <label class="field">Agent name <span class="req">*</span>
+          <input data-path="name" maxlength="80" placeholder="e.g. Inbox Helper">
+        </label>
+        <label class="field">Category
+          <select data-path="category">
+            <option value="custom">Custom</option><option value="productivity">Productivity</option><option value="writing">Writing</option>
+            <option value="support">Customer support</option><option value="engineering">Engineering</option><option value="data">Data &amp; analysis</option>
+            <option value="education">Education</option><option value="research">Research</option><option value="personal">Personal</option>
+          </select>
+        </label>
+      </div>
+      <label class="field">Short description
+        <input data-path="description" maxlength="200" placeholder="One sentence describing what the agent does">
+      </label>
+      <div class="field">Avatar
+        <div class="emoji-row" id="emojiRow"></div>
+        <input data-path="avatar" maxlength="4" class="emoji-input" title="Or type any emoji">
+      </div>
+      <div class="grid2">
+        <label class="field">Theme colour
+          <input type="color" data-path="theme_color">
+        </label>
+        <label class="field">Greeting message <small>(shown when a chat starts)</small>
+          <input data-path="greeting" placeholder="Hi! How can I help you today?">
+        </label>
+      </div>
+    </div>
+
+    <!-- STEP: Persona -->
+    <div class="step" data-step="persona" data-title="Persona & Style" data-icon="🎭">
+      <h2>Persona &amp; style</h2>
+      <p class="hint">Define who the agent is, who it helps and how it should sound.</p>
+      <label class="field">Role <small>(“You are … ”)</small>
+        <input data-path="persona.role" placeholder="e.g. a senior customer support specialist for an online shop">
+      </label>
+      <label class="field">Primary goal
+        <textarea data-path="persona.goal" rows="2" placeholder="e.g. Resolve customer questions quickly and accurately"></textarea>
+      </label>
+      <label class="field">Target audience
+        <input data-path="persona.audience" placeholder="e.g. non-technical customers">
+      </label>
+      <div class="field">Tone <small>(pick any)</small>
+        <div class="chips" data-chips="persona.tone" data-options="Friendly,Professional,Concise,Empathetic,Enthusiastic,Formal,Casual,Witty,Encouraging,Direct,Patient,Neutral"></div>
+      </div>
+      <div class="grid3">
+        <label class="field">Expertise level of answers
+          <select data-path="persona.expertise">
+            <option value="">Not specified</option><option value="beginner-friendly">Beginner-friendly</option>
+            <option value="intermediate">Intermediate</option><option value="expert">Expert</option>
+          </select>
+        </label>
+        <label class="field">Response length
+          <select data-path="persona.style.length">
+            <option value="brief">Brief</option><option value="balanced">Balanced</option><option value="detailed">Detailed</option>
+          </select>
+        </label>
+        <label class="field">Response format
+          <select data-path="persona.style.format">
+            <option value="markdown">Rich (Markdown)</option><option value="plain">Plain text</option><option value="bullets">Bullet points</option>
+            <option value="steps">Step-by-step</option><option value="json">JSON only</option>
+          </select>
+        </label>
+      </div>
+      <div class="grid2">
+        <label class="field">Reply language
+          <select data-path="persona.style.language">
+            <option value="auto">Same as the user</option><option>English</option><option>Hindi</option><option>German</option><option>French</option>
+            <option>Spanish</option><option>Portuguese</option><option>Italian</option><option>Dutch</option><option>Chinese</option>
+            <option>Japanese</option><option>Korean</option><option>Arabic</option><option>Tamil</option><option>Telugu</option>
+            <option>Marathi</option><option>Bengali</option><option>Kannada</option><option>Russian</option><option>Turkish</option>
+          </select>
+        </label>
+        <label class="toggle"><input type="checkbox" data-path="persona.style.emoji"><span></span> Use emojis in replies</label>
+      </div>
+    </div>
+
+    <!-- STEP: Instructions -->
+    <div class="step" data-step="instructions" data-title="Instructions" data-icon="📋">
+      <h2>Instructions &amp; rules</h2>
+      <p class="hint">Describe in plain words how the agent should work. Bullet rules are the easiest way to steer behaviour.</p>
+      <label class="field">Detailed instructions
+        <textarea data-path="instructions.custom" rows="8" placeholder="e.g.&#10;1. Greet the customer and identify the order number.&#10;2. Check the knowledge base for the policy.&#10;3. Offer a clear next step."></textarea>
+      </label>
+      <div class="grid2">
+        <div class="field">✅ Always do
+          <div class="list-editor" data-list="instructions.rules_do" data-placeholder="e.g. Confirm the user's goal before answering"></div>
+        </div>
+        <div class="field">⛔ Never do
+          <div class="list-editor" data-list="instructions.rules_dont" data-placeholder="e.g. Never promise refunds"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- STEP: Knowledge -->
+    <div class="step" data-step="knowledge" data-title="Knowledge" data-icon="📚">
+      <h2>Knowledge</h2>
+      <p class="hint">Give your agent reference material: FAQs, policies, product details, notes. Paste text or upload text files
+        (.txt, .md, .csv, .json, .html, .xml, .log). It is embedded into the agent's instructions.</p>
+      <div class="row">
+        <button class="btn" id="btnAddKnowledge">＋ Add text</button>
+        <label class="btn">⇪ Upload files<input type="file" id="knowledgeFiles" multiple accept=".txt,.md,.markdown,.csv,.json,.html,.htm,.xml,.log,.yaml,.yml" hidden></label>
+        <div class="spacer"></div>
+        <div class="meter"><div id="knowledgeMeter"></div></div><small id="knowledgeSize"></small>
+      </div>
+      <div id="knowledgeList" class="cards"></div>
+    </div>
+
+    <!-- STEP: Examples -->
+    <div class="step" data-step="examples" data-title="Examples & Starters" data-icon="💬">
+      <h2>Examples &amp; conversation starters</h2>
+      <p class="hint">Example conversations show the agent exactly how you want it to answer (few-shot learning).</p>
+      <div class="row"><button class="btn" id="btnAddExample">＋ Add example</button></div>
+      <div id="exampleList" class="cards"></div>
+      <div class="field">Conversation starters <small>(suggested first questions, max 8)</small>
+        <div class="list-editor" data-list="starters" data-max="8" data-placeholder="e.g. Summarise this email for me"></div>
+      </div>
+    </div>
+
+    <!-- STEP: Model -->
+    <div class="step" data-step="model" data-title="Model" data-icon="🧠">
+      <h2>AI model</h2>
+      <p class="hint">Choose which AI model powers the agent. <b>Local</b> options are completely free and private. Cloud options use your own API key (many have free tiers).</p>
+      <div class="provider-grid" id="providerGrid"></div>
+      <div class="callout" id="providerHelp"></div>
+      <div class="grid2">
+        <label class="field"><span id="modelLabel">Model name</span> <span class="req">*</span>
+          <div class="row tight">
+            <input data-path="model.model" list="modelSuggestions" placeholder="e.g. llama3.2">
+            <button class="btn small" id="btnDetectModels" title="Ask the provider which models are available">Detect</button>
+          </div>
+          <datalist id="modelSuggestions"></datalist>
+        </label>
+        <label class="field"><span id="baseLabel">Base URL</span>
+          <input data-path="model.base_url" id="baseUrl" placeholder="">
+        </label>
+      </div>
+      <div class="grid2">
+        <label class="field" id="envField">API key environment variable <small>(the key itself is never saved in the agent)</small>
+          <input data-path="model.api_key_env" placeholder="e.g. OPENAI_API_KEY">
+        </label>
+        <label class="field" id="versionField">API version
+          <input data-path="model.api_version" placeholder="2024-10-21">
+        </label>
+      </div>
+      <details class="advanced" open>
+        <summary>Generation settings</summary>
+        <div class="grid2">
+          <label class="field">Creativity (temperature): <b data-out="model.temperature"></b>
+            <input type="range" min="0" max="2" step="0.05" data-path="model.temperature">
+            <small>Low = precise &amp; consistent, High = creative &amp; varied</small>
+          </label>
+          <label class="field">Top-p: <b data-out="model.top_p"></b>
+            <input type="range" min="0" max="1" step="0.05" data-path="model.top_p">
+            <small>Limits word choice to the most likely options</small>
+          </label>
+          <label class="field">Max reply length (tokens)
+            <input type="number" min="16" max="200000" step="16" data-path="model.max_tokens">
+          </label>
+          <label class="field">Context window (tokens, local models)
+            <input type="number" min="512" max="1000000" step="512" data-path="model.context_window">
+          </label>
+        </div>
+      </details>
+    </div>
+
+    <!-- STEP: Tools -->
+    <div class="step" data-step="tools" data-title="Tools & Memory" data-icon="🛠️">
+      <h2>Tools &amp; memory</h2>
+      <p class="hint">Tools let the agent do things beyond chatting. The table shows where each tool works.</p>
+      <table class="tool-table">
+        <thead><tr><th></th><th>Tool</th><th>What it does</th><th>Terminal app</th><th>Browser chat</th><th>Test here</th></tr></thead>
+        <tbody id="toolRows"></tbody>
+      </table>
+      <h3>Memory</h3>
+      <div class="grid2">
+        <label class="toggle"><input type="checkbox" data-path="memory.enabled"><span></span> Remember the conversation</label>
+        <label class="field">Remember last <b data-out="memory.max_turns"></b> exchanges
+          <input type="range" min="1" max="50" step="1" data-path="memory.max_turns">
+        </label>
+      </div>
+      <label class="toggle"><input type="checkbox" data-path="memory.save_transcripts"><span></span> Automatically save chat transcripts (terminal app)</label>
+      <h3>GitHub Copilot agent tools <small>(only for the <code>.agent.md</code> export)</small></h3>
+      <div class="check-grid" id="copilotTools"></div>
+    </div>
+
+    <!-- STEP: Safety -->
+    <div class="step" data-step="safety" data-title="Guardrails" data-icon="🛡️">
+      <h2>Guardrails</h2>
+      <p class="hint">Keep the agent safe, honest and on-topic.</p>
+      <div class="check-list">
+        <label class="toggle"><input type="checkbox" data-path="safety.admit_uncertainty"><span></span> Admit when unsure instead of guessing</label>
+        <label class="toggle"><input type="checkbox" data-path="safety.ask_clarifying"><span></span> Ask clarifying questions for vague requests</label>
+        <label class="toggle"><input type="checkbox" data-path="safety.cite_sources"><span></span> Mention sources (knowledge / web pages) used</label>
+        <label class="toggle"><input type="checkbox" data-path="safety.pii_protection"><span></span> Protect sensitive personal data</label>
+        <label class="toggle"><input type="checkbox" data-path="safety.stay_on_topic"><span></span> Stay on topic – decline unrelated requests</label>
+      </div>
+      <div class="field">Topics to refuse
+        <div class="list-editor" data-list="safety.refuse_topics" data-placeholder="e.g. medical diagnosis"></div>
+      </div>
+    </div>
+
+    <!-- STEP: Test & Download -->
+    <div class="step" data-step="finish" data-title="Test & Download" data-icon="📦">
+      <h2>Test &amp; download</h2>
+      <div id="validation" class="callout warn" hidden></div>
+      <div class="playground">
+        <div class="pg-head">
+          <b>Playground</b>
+          <input type="password" id="pgKey" placeholder="API key for this test (not saved)" autocomplete="off">
+          <button class="btn small" id="btnPgReset">Reset chat</button>
+        </div>
+        <div class="pg-chat" id="pgChat"></div>
+        <div class="pg-input">
+          <textarea id="pgInput" rows="2" placeholder="Talk to your agent… (Enter to send)"></textarea>
+          <button class="btn primary" id="btnPgSend">Send</button>
+        </div>
+      </div>
+      <h3>What to include in the download</h3>
+      <div class="export-grid">
+        <label class="export-card"><input type="checkbox" data-path="exports.python"><div><b>🖥️ Terminal app</b><small>agent.py + run.bat / run.sh. Needs Python only – supports all tools.</small></div></label>
+        <label class="export-card"><input type="checkbox" data-path="exports.html"><div><b>🌐 Browser chat</b><small>chat.html – double-click to chat in your browser.</small></div></label>
+        <label class="export-card"><input type="checkbox" data-path="exports.ollama"><div><b>🦙 Ollama model</b><small>Modelfile – create your own named local model.</small></div></label>
+        <label class="export-card"><input type="checkbox" data-path="exports.copilot"><div><b>🤖 Copilot agent</b><small>.agent.md – custom agent for GitHub Copilot.</small></div></label>
+      </div>
+      <div class="row actions">
+        <button class="btn primary big" id="btnDownload">⬇ Download agent package (.zip)</button>
+        <button class="btn" id="btnDownloadJson">⬇ agent.json only</button>
+        <button class="btn" id="btnSaveLib">💾 Save to My Agents</button>
+      </div>
+    </div>
+
+    <div class="step-footer">
+      <button class="btn" id="btnPrev">← Back</button>
+      <div class="spacer"></div>
+      <button class="btn primary" id="btnNext">Next →</button>
+    </div>
+  </main>
+
+  <aside class="preview">
+    <div class="agent-card" id="agentCard">
+      <div class="avatar" id="pvAvatar"></div>
+      <div>
+        <div class="pv-name" id="pvName"></div>
+        <div class="pv-desc" id="pvDesc"></div>
+      </div>
+    </div>
+    <div class="pv-tags" id="pvTags"></div>
+    <div class="pv-section">
+      <div class="pv-title">Readiness</div>
+      <ul class="checklist" id="pvChecklist"></ul>
+    </div>
+    <div class="pv-section grow">
+      <div class="pv-title">Generated instructions <small id="pvTokens"></small>
+        <button class="btn tiny" id="btnCopyPrompt" title="Copy">Copy</button></div>
+      <pre class="prompt" id="pvPrompt"></pre>
+    </div>
+  </aside>
+</section>
+
+<!-- ================= LIBRARY ================= -->
+<section class="view" id="view-library">
+  <div class="library-head">
+    <h2>My Agents</h2>
+    <p class="hint">Agents are saved in this browser only. Download them to keep a backup or use them anywhere.</p>
+  </div>
+  <div class="library-grid" id="libraryGrid"></div>
+</section>
+
+<!-- ================= HELP ================= -->
+<section class="view" id="view-help">
+  <div class="help-videos" id="helpVideos"></div>
+  <div class="help">
+    <h2>How to use AgentForge</h2>
+    <ol>
+      <li><b>Build</b> – walk through the steps on the left. Start from a template or blank, then set identity, persona, instructions, knowledge, examples, model, tools and guardrails. Everything is saved automatically as a draft.</li>
+      <li><b>Test</b> – on the last step, chat with your agent in the playground. Change settings and test again until you're happy.</li>
+      <li><b>Download</b> – get a .zip with everything needed to use your agent every day.</li>
+    </ol>
+    <h3>Using the downloaded agent</h3>
+    <table class="tool-table">
+      <tr><th>Option</th><th>How</th></tr>
+      <tr><td>🖥️ Terminal app</td><td>Unzip, double-click <code>run.bat</code> (Windows) or run <code>sh run.sh</code> (macOS/Linux). Requires Python 3.8+.</td></tr>
+      <tr><td>🌐 Browser chat</td><td>Unzip and open <code>chat.html</code>. Paste an API key in Settings if your model needs one.</td></tr>
+      <tr><td>🦙 Ollama</td><td><code>ollama create my-agent -f Modelfile</code>, then <code>ollama run my-agent</code> – or pick it in any Ollama app.</td></tr>
+      <tr><td>🤖 Copilot</td><td>Copy the <code>.agent.md</code> file into <code>.github/agents/</code> of your repository.</td></tr>
+    </table>
+    <h3>Free models</h3>
+    <ul>
+      <li><b>Ollama</b> (recommended): install from <a href="https://ollama.com" target="_blank" rel="noopener">ollama.com</a>, then run <code>ollama pull llama3.2</code>. 100% free and offline.</li>
+      <li><b>LM Studio</b>: install from <a href="https://lmstudio.ai" target="_blank" rel="noopener">lmstudio.ai</a> and start its local server.</li>
+      <li><b>Google Gemini / Groq / OpenRouter</b> offer free tiers with your own API key.</li>
+    </ul>
+    <h3>Billing</h3>
+    <p>AgentForge itself is free – there are no accounts, plans or payments. If you choose a paid cloud model, its provider bills you directly through your own API key.</p>
+  </div>
+</section>
+
+<div class="modal" id="videoModal" hidden>
+  <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="vmTitle">
+    <div class="modal-head">
+      <b id="vmTitle"></b>
+      <div class="spacer"></div>
+      <a class="btn small" id="vmExternal" target="_blank" rel="noopener" hidden>Open on YouTube ↗</a>
+      <button class="btn small" id="vmClose" title="Close (Esc)">✕</button>
+    </div>
+    <div class="modal-player" id="vmPlayer"></div>
+    <div class="modal-foot" id="vmRelated"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<script src="js/templates.js"></script>
+<script src="js/videos.js"></script>
+<script src="js/local-api.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

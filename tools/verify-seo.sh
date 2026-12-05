@@ -11,6 +11,10 @@ site="https://www.itsalldevtools.com"
 errors=0
 # Routes that redirect elsewhere (e.g. /pro while Pro is disabled): only checked for config + prerender.
 redirect_routes=" pro "
+# While SiteFeatures.AgentBuilderOnly is on, every other page is hidden and redirects to the agent builder.
+agent_href="ai-agent-builder"
+agent_only=0
+grep -Eq 'AgentBuilderOnly \{ get; \} = true;' SiteFeatures.cs && agent_only=1
 
 fail() { echo "::error::$1"; errors=$((errors + 1)); }
 
@@ -28,6 +32,11 @@ while IFS= read -r r; do
 
   is_redirect=0
   case "$redirect_routes" in *" $r "*) is_redirect=1 ;; esac
+  is_hidden=0
+  if [ "$agent_only" = 1 ] && [ "$r" != "$agent_href" ]; then
+    is_redirect=1
+    is_hidden=1
+  fi
 
   [ "$is_redirect" = 1 ] || grep -q "<loc>$url</loc>" "$sitemap" || fail "$url is missing from $sitemap"
 
@@ -38,9 +47,11 @@ while IFS= read -r r; do
   grep -q '<h1' "$page" || fail "/$r prerendered HTML has no <h1>"
   grep -q '<title>' "$page" || fail "/$r prerendered HTML has no <title>"
   [ "$is_redirect" = 1 ] || grep -q "<link rel=\"canonical\" href=\"$url\"" "$page" || fail "/$r prerendered HTML has no canonical link to $url"
+  [ "$is_hidden" = 0 ] || grep -q "location.replace('/$agent_href')" "$page" || fail "/$r is hidden but its prerendered HTML does not redirect to /$agent_href"
 done <<< "$routes"
 
 count=$(echo "$routes" | wc -l)
+[ "$agent_only" = 0 ] || echo "Agent-only mode: all routes except /$agent_href redirect to it."
 if [ "$errors" -gt 0 ]; then
   echo "SEO verification failed with $errors error(s) across $count routes."
   exit 1

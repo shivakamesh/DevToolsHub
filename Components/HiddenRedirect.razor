@@ -1,0 +1,21 @@
+@* Shown instead of a page that is hidden by SiteFeatures.AgentBuilderOnly. *@
+@inject NavigationManager Nav
+
+<PageTitle>AI Agent Builder | It's All Dev Tools</PageTitle>
+<HeadContent>
+    <meta name="robots" content="noindex" />
+    @* Prerendered pages redirect before Blazor starts; /q/* shares the root index.html, so it is excluded. *@
+    @((MarkupString)$"<script>if(!/^\\/q\\//i.test(location.pathname))location.replace('/{SiteFeatures.AgentBuilderHref}');</script><noscript><meta http-equiv=\"refresh\" content=\"0; url=/{SiteFeatures.AgentBuilderHref}\" /></noscript>")
+</HeadContent>
+
+<article class="legal glass">
+    <h1>Redirecting to the AI Agent Builder…</h1>
+    <p class="lead">This page is not available right now. <a href="@SiteFeatures.AgentBuilderHref">Open the AI Agent Builder →</a></p>
+</article>
+
+@code {
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender) Nav.NavigateTo(SiteFeatures.AgentBuilderHref, replace: true);
+    }
+}

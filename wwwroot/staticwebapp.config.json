@@ -4,7 +4,9 @@
     {"headers":{"cache-control":"public, max-age=604800"},"route":"/css/*"},
     {"headers":{"cache-control":"public, max-age=604800"},"route":"/js/*"},
     {"headers":{"cache-control":"public, max-age=2592000"},"route":"/*.{png,svg}"},
+    {"headers":{"cache-control":"public, max-age=2592000"},"route":"/agent-builder-app/videos/*"},
     {"route":"/q/*","rewrite":"/index.html"},
+    {"route":"/ai-agent-builder","rewrite":"/ai-agent-builder/index.html"},
     {"route":"/about","rewrite":"/about/index.html"},
     {"route":"/awg-to-mm2","rewrite":"/awg-to-mm2/index.html"},
     {"route":"/base64","rewrite":"/base64/index.html"},
@@ -136,6 +138,6 @@
     {"route":"/http-client","rewrite":"/http-client/index.html"}
   ],
   "responseOverrides": {"404":{"rewrite":"/404.html"}},
-  "mimeTypes": {".webmanifest":"application/manifest+json",".woff2":"font/woff2"},
+  "mimeTypes": {".webmanifest":"application/manifest+json",".woff2":"font/woff2",".py":"text/plain",".webm":"video/webm"},
   "trailingSlash": "never"
 }

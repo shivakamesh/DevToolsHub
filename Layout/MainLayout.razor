@@ -9,6 +9,8 @@
 </div>
 
 <header class="topbar glass">
+    @if (!SiteFeatures.AgentBuilderOnly)
+    {
     <button class="menu-btn @(menuOpen ? "on" : "")" aria-label="Toggle menu" aria-expanded="@menuOpen" @onclick="() => menuOpen = !menuOpen">
         <svg class="burger-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
             @if (menuOpen)
@@ -24,18 +26,27 @@
             }
         </svg>
     </button>
-    <a class="brand" href="/">
+    }
+    <a class="brand" href="@(SiteFeatures.AgentBuilderOnly ? SiteFeatures.AgentBuilderHref : "/")">
         <img class="logo" src="logo.svg" alt="" />
         <span>DevTools<span class="gradient-text">Hub</span></span>
     </a>
     <span class="tagline">Free · Fast · 100% in your browser</span>
-    <button class="search-btn" title="Search tools (Ctrl+K)" @onclick="() => palette.Open()">🔍 <span>Search tools</span> <kbd>Ctrl K</kbd></button>
+    @if (!SiteFeatures.AgentBuilderOnly)
+    {
+        <button class="search-btn" title="Search tools (Ctrl+K)" @onclick="() => palette.Open()">🔍 <span>Search tools</span> <kbd>Ctrl K</kbd></button>
+    }
     <ThemeToggle />
 </header>
 
-<CommandPalette @ref="palette" />
+@if (!SiteFeatures.AgentBuilderOnly)
+{
+    <CommandPalette @ref="palette" />
+}
 
-<div class="shell @(collapsed ? "rail" : "")">
+<div class="shell @(collapsed ? "rail" : "") @(SiteFeatures.AgentBuilderOnly ? "solo" : "")">
+    @if (!SiteFeatures.AgentBuilderOnly)
+    {
     <div class="nav-backdrop @(menuOpen ? "show" : "")" aria-hidden="true" @onclick="() => menuOpen = false"></div>
     <nav class="sidebar glass @(menuOpen ? "open" : "") @(collapsed ? "collapsed" : "")">
         <div class="side-head">
@@ -102,20 +113,31 @@
             }
         }
     </nav>
+    }
     <main class="content">
         <div class="page-enter">
-            @Body
+            @if (SiteFeatures.IsVisible(Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0]))
+            {
+                @Body
+            }
+            else
+            {
+                <HiddenRedirect />
+            }
         </div>
     </main>
 </div>
 
 <footer class="footer">
+    @if (!SiteFeatures.AgentBuilderOnly)
+    {
     <nav class="footer-links">
         <a href="electrical-calculators">Electrical Calculators</a>
         <a href="about">About</a>
         <a href="privacy">Privacy</a>
         <a href="contact">Contact</a>
     </nav>
+    }
     <div>&copy; @DateTime.UtcNow.Year It's All Dev Tools · No data leaves your browser 🔒</div>
 </footer>
 

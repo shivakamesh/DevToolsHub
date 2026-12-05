@@ -13,13 +13,55 @@
     <WasmEnableWebcil>true</WasmEnableWebcil>
     <BlazorWasmPrerenderingDeleteLoadingContents>true</BlazorWasmPrerenderingDeleteLoadingContents>
     <BlazorWasmPrerenderingUrlPathToExplicitFetch>/pro</BlazorWasmPrerenderingUrlPathToExplicitFetch>
+    <BeforeBlazorWasmPrerendering>$(BeforeBlazorWasmPrerendering);AddAllPageRoutesToPrerendering</BeforeBlazorWasmPrerendering>
+    <!-- The AI Agent Builder static app is not a Blazor page; don't crawl it. -->
+    <BlazorWasmPrerenderingUrlPathRegexToIgnore>agent-builder-app/</BlazorWasmPrerenderingUrlPathRegexToIgnore>
   </PropertyGroup>
 
   <ItemGroup>
     <Compile Remove="tests\**" />
     <Content Remove="tests\**" />
     <None Remove="tests\**" />
+    <Compile Remove="AgentForge\**" />
+    <Content Remove="AgentForge\**" />
+    <None Remove="AgentForge\**" />
   </ItemGroup>
+
+  <!-- AI Agent Builder (AgentForge): the static web app is copied to wwwroot/agent-builder-app/ (git-ignored) on every build,
+       so both `dotnet run` and publish serve it at /agent-builder-app/. Pages/AiAgentBuilder.razor embeds it.
+       Static web assets ignore Link metadata, so the files have to physically live under wwwroot. -->
+  <Target Name="SyncAgentBuilderApp" BeforeTargets="ResolveProjectStaticWebAssets;AssignTargetPaths">
+    <ItemGroup>
+      <_AgentBuilderWeb Include="AgentForge\web\**\*" />
+      <_AgentBuilderRuntime Include="AgentForge\agentforge\runtime\agent.py;AgentForge\agentforge\runtime\chat.html" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_AgentBuilderWeb)" DestinationFiles="@(_AgentBuilderWeb->'wwwroot\agent-builder-app\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_AgentBuilderRuntime)" DestinationFolder="wwwroot\agent-builder-app\runtime" SkipUnchangedFiles="true" />
+    <ItemGroup>
+      <Content Remove="wwwroot\agent-builder-app\**" />
+      <Content Include="wwwroot\agent-builder-app\**" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="CleanAgentBuilderApp" AfterTargets="Clean">
+    <RemoveDir Directories="wwwroot\agent-builder-app" />
+  </Target>
+
+  <!-- Hidden pages are not linked from the layout, so ask the prerenderer to fetch every @page route explicitly. -->
+  <Target Name="AddAllPageRoutesToPrerendering">
+    <ItemGroup>
+      <_PageRouteSource Include="Pages\*.razor" />
+    </ItemGroup>
+    <ReadLinesFromFile File="%(_PageRouteSource.FullPath)">
+      <Output TaskParameter="Lines" ItemName="_PageRouteLine" />
+    </ReadLinesFromFile>
+    <ItemGroup>
+      <_PageRoute Include="$([System.Text.RegularExpressions.Regex]::Match('%(_PageRouteLine.Identity)', '^@page &quot;(/[^&quot;{]*)&quot;').Groups[1].Value)" />
+    </ItemGroup>
+    <PropertyGroup>
+      <BlazorWasmPrerenderingUrlPathToExplicitFetch>$(BlazorWasmPrerenderingUrlPathToExplicitFetch);@(_PageRoute->Distinct())</BlazorWasmPrerenderingUrlPathToExplicitFetch>
+    </PropertyGroup>
+  </Target>
 
   <ItemGroup>
     <BlazorWebAssemblyLazyLoad Include="Bogus.wasm" />

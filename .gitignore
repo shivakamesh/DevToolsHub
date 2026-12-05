@@ -187,6 +187,9 @@ DocProject/Help/html
 # Click-Once directory
 publish/
 
+# AI Agent Builder: copied from AgentForge/ at build time (see DevToolsHub.csproj)
+wwwroot/agent-builder-app/
+
 # Publish Web Output
 *.[Pp]ublish.xml
 *.azurePubxml
